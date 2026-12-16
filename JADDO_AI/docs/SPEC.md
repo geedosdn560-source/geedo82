@@ -29,7 +29,8 @@ JADDO AI HEDGE FUND OS: منظمة مالية ذكية يديرها شخص وا�
 |---|---|
 | نظام التشغيل | Windows 11 |
 | أداة البناء | Claude Code |
-| منصة الوكلاء والتحكم من الهاتف | **OpenBot** (CopilotKit) |
+| التنبيهات والتحكم من الهاتف | **Telegram Bot** (أساسي) |
+| منصة وكلاء خارجية | **OpenBot** (CopilotKit) — اختيارية، تُضاف بعد MVP |
 | مساعد إضافي | Codex عند الحاجة |
 | الخلفية | Python 3.11+ / FastAPI / WebSocket |
 | التعلم العميق | PyTorch (CPU افتراضياً) |
@@ -40,13 +41,14 @@ JADDO AI HEDGE FUND OS: منظمة مالية ذكية يديرها شخص وا�
 | الرسوم المالية | lightweight-charts أو ما يناسب |
 
 ### 2.1 تكاليف النماذج اللغوية (مهم)
-- اشتراك Claude يغطي Claude Code فقط. **الأدوات الخارجية مثل OpenBot تحتاج مفتاح API** (أو مزوداً آخر متوافقاً مع OpenAI، أو نموذجاً محلياً).
+- اشتراك Claude يغطي Claude Code فقط. **وكلاء JADDO الذين يستدعون نموذجاً لغوياً، والأدوات الخارجية مثل OpenBot، تحتاج مفتاح API** (أو مزوداً آخر متوافقاً مع OpenAI، أو نموذجاً محلياً).
 - أنشئ `config/llm_budget.yaml` بحد شهري للتكلفة، وحد لعدد الطلبات لكل وكيل في الساعة. عند بلوغ الحد يتوقف الوكيل اللغوي ويُرسل تنبيه، ولا يتأثر محرك المخاطر.
 - المشروع مستقل عن المزود: طبقة `core/llm/` بواجهة موحدة تسمح بتبديل النموذج من الإعدادات.
 
-### 2.2 قيود OpenBot على جهاز 8 GB
-- نسخة سطح المكتب تشغّل خلفية تعتمد على Docker، وهي ثقيلة نسبياً.
-- المرحلة 1 تقيس استهلاك الذاكرة الفعلي لـ OpenBot. إذا تجاوز الحد المسموح (انظر القسم 16)، يعمل JADDO بدونه، ويُؤجَّل التكامل إلى جهاز أقوى أو خادم، دون تغيير معماري.
+### 2.2 قرار: Claude Code أولاً، OpenBot اختياري
+- البناء كله بـ Claude Code. وكلاء JADDO يعملون داخل JADDO CORE ولا يحتاجون منصة خارجية.
+- قناة الهاتف الأساسية: بوت Telegram (تنبيهات + تقارير + أوامر قراءة فقط).
+- OpenBot لا يُثبَّت ولا يُفحص قبل اكتمال MVP. يُضاف لاحقاً (المرحلة 12-ب) إذا توفّر جهاز أقوى أو خادم وميزانية API، لأن خلفيته تعتمد على Docker وهي ثقيلة على 8 GB.
 
 ---
 
@@ -228,14 +230,15 @@ Backtesting، Walk-Forward، Monte Carlo، Stress Testing، Parameter Sensitivit
 
 ---
 
-## 15. التكامل: Claude Code + OpenBot + JADDO CORE
+## 15. التكامل: Claude Code + Telegram + JADDO CORE (+ OpenBot اختياري)
 | المكوّن | الدور |
 |---|---|
 | **Claude Code** | التطوير، الوحدات، الكود، المراجعة، الإصلاح، الاختبارات، الواجهة، النماذج العصبية. لا ينفّذ صفقات. |
-| **OpenBot** | واجهة محادثة مع الوكلاء من الكمبيوتر والهاتف، الجدولة، الإشعارات، الموافقات، المهام المستمرة. |
+| **Telegram Bot** | التنبيهات، التقرير الصباحي، أوامر قراءة الحالة، وطلب تفعيل المكبح (تفعيل فقط، لا إعادة تشغيل). قائمة بيضاء لمعرّف المستخدم. |
+| **OpenBot (اختياري لاحقاً)** | واجهة محادثة مع الوكلاء، الموافقات، المهام المستمرة. |
 | **JADDO CORE** | المالك الفعلي للمنطق والحالة: قاعدة الوكلاء، قواعد التداول، الصلاحيات، القرارات، المخاطر. |
 
-### 15.1 طريقة الربط
+### 15.1 طريقة ربط OpenBot (المرحلة 12-ب، اختيارية)
 - JADDO يعرض **خادم MCP** (`integrations/openbot/mcp_server.py`) يستخدمه OpenBot كأداة:
   - أدوات قراءة: `get_system_status`, `get_agents`, `get_positions`, `get_risk_status`, `get_morning_report`, `get_regime`.
   - أدوات تتطلب موافقة في OpenBot: `pause_agent`, `run_backtest`, `trigger_emergency_brake`.
@@ -251,7 +254,7 @@ Backtesting، Walk-Forward، Monte Carlo، Stress Testing، Parameter Sensitivit
 - النماذج تُحمّل عند الحاجة، والتدريب في أوقات محددة لا تتزامن مع الاستدلال الكثيف.
 - الواجهة تُبنى (`npm run build`) وتُخدم كملفات ثابتة؛ لا dev server في التشغيل المستمر.
 - Resource Manager يراقب: RAM، CPU، GPU إن وجد، القرص، العمليات، استهلاك كل نموذج.
-- ميزانية ذاكرة مقترحة: JADDO الخلفية ≤ 1.5 GB، التدريب ≤ 2 GB، MT5 ≈ 0.5 GB، المتصفح ≈ 1 GB، OpenBot = يُقاس في المرحلة 1.
+- ميزانية ذاكرة مقترحة: JADDO الخلفية ≤ 1.5 GB، التدريب ≤ 2 GB، MT5 ≈ 0.5 GB، المتصفح ≈ 1 GB، OpenBot غير مشغّل في MVP.
 - عند تجاوز 85% من RAM: إيقاف التدريب أولاً، ثم الوكلاء غير الحرجة. RISK والمكبح لا يُوقفان أبداً.
 
 ---
@@ -289,7 +292,7 @@ JADDO_AI/
 ├── quant_lab/ (backtesting, walk_forward, monte_carlo, stress_testing, optimization)
 ├── trading/ (mt5_gateway, broker_connectors, execution, order_manager)
 ├── risk_engine/
-├── integrations/ (openbot, claude_code, codex, telegram)
+├── integrations/ (telegram, claude_code, codex, openbot[لاحقاً])
 ├── dashboard/ (frontend, neural_visualization, agent_network, portfolio, analytics)
 ├── data/ (raw, processed)  ← مستثنى من Git
 ├── database/ config/ tests/ reports/ logs/ docs/ scripts/ backups/ prompts/
@@ -313,7 +316,8 @@ JADDO_AI/
 | 9 | STRATEGY FACTORY | توليد + رفض + حفظ |
 | 10 | RISK ENGINE + المكبح (كامل) | كل اختبارات 17.1 |
 | 11 | MT5 Gateway (PAPER ثم DEMO) | يتطلب Windows |
-| 12 | OpenBot (MCP) والإشعارات | أدوات القراءة تعمل، الحساسة غير معروضة |
+| 12 | Telegram والإشعارات | التنبيهات تصل، والأوامر الحساسة غير متاحة |
+| 12-ب | OpenBot عبر MCP (اختياري) | أدوات القراءة تعمل، الحساسة غير معروضة |
 | 13 | اختبار التكامل الشامل | كل الاختبارات |
 | 14 | تشغيل تجريبي مستمر على PAPER/DEMO | أسبوعان بلا أخطاء حرجة |
 
